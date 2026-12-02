@@ -38,11 +38,11 @@ function isPlaceholder(value) {
 }
 
 // 宽限期取跟在数字后的「天/日」，跳过「每月 5 日」「每年 3 日」「第 1 日」这类日子，
-// 如「每月 5 日扣款后 30 天」取 30；认不出返回 null。
+// 也跳过「次月5日」「2027年1月31日」这类日期；如「每月 5 日扣款后 30 天」取 30，认不出返回 null。
 function graceDays(value) {
   for (const match of (value ?? '').matchAll(/(\d+)\s*[天日]/g)) {
     const before = value.slice(0, match.index).trimEnd();
-    if (/(每月|每年|第)$/.test(before)) continue;
+    if (/[月年第]$/.test(before)) continue;
     return Number(match[1]);
   }
   return null;
@@ -56,10 +56,17 @@ function nextPaymentPart(value) {
   return slash === -1 ? null : text.slice(slash + 1);
 }
 
+// 字段名里斜杠的全半角与两侧空格不影响识别。
+function renewalField(fields) {
+  const normalize = (key) => key.replace(/／/g, '/').replace(/\s+/g, '');
+  const key = Object.keys(fields).find((name) => normalize(name) === normalize(RENEWAL_FIELD));
+  return key === undefined ? undefined : fields[key];
+}
+
 // 一份保单的台账日期：下次交费日、保障到期日、宽限期止日；有内容却解析不出的记进 warnings。
 function policyDates(fields, label, warnings) {
   const items = [];
-  const renewal = fields[RENEWAL_FIELD];
+  const renewal = renewalField(fields);
   const paymentPart = nextPaymentPart(renewal);
   const nextPayment = paymentPart === null ? undefined : parseDates(paymentPart)[0];
   if (!nextPayment && !isPlaceholder(paymentPart === null ? renewal : paymentPart)) {
@@ -74,7 +81,11 @@ function policyDates(fields, label, warnings) {
     items.push({ date: nextPayment, kind: '交费' });
     if (days !== null) items.push({ date: addDays(nextPayment, days), kind: '宽限期止' });
   }
-  const expiry = parseDates(fields['保障到期日'])[0];
+  const expiryText = fields['保障到期日'];
+  const expiry = parseDates(expiryText)[0];
+  if (!expiry && !isPlaceholder(expiryText) && !/终身|长期/.test(expiryText)) {
+    warnings.push(`保单「${label}」的保障到期日「${expiryText.trim()}」不是 YYYY-MM-DD 格式，不进待办`);
+  }
   if (expiry) items.push({ date: expiry, kind: '到期' });
   return items;
 }
@@ -151,7 +162,7 @@ function buildPolicy(code, fields) {
     term: orValue(fields['保障期限']),
     status: orValue(fields[STATUS_FIELD]),
     premium: orValue(fields['年保费']),
-    renewal: orValue(fields[RENEWAL_FIELD]),
+    renewal: orValue(renewalField(fields)),
     sumInsured: orValue(fields['主险保额']),
     policyId: maskPolicyId(fields['保单号（脱敏）']),
     note: orValue(fields['续保或调整建议']),

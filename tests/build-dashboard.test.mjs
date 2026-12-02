@@ -400,3 +400,30 @@ test('模板提供「在本设备记住口令」：勾选后存本地、打开�
   // 存储键按页面路径区分，同域多份总览页互不覆盖
   assert.match(template, /window\.location\.pathname/);
 });
+
+async function loadRememberStore(localStorage) {
+  const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
+  const source = /function rememberStore\(\) \{[\s\S]*?\n    \}\n/.exec(template)[0];
+  return new Function('window', `${source}; return rememberStore();`)({ localStorage, location: { pathname: '/a/' } });
+}
+
+test('记住口令：正常存取与清除，键按页面路径区分', async () => {
+  const map = new Map();
+  const store = await loadRememberStore({ getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) });
+  store.set('x');
+  assert.equal(store.get(), 'x');
+  assert.ok([...map.keys()].every((k) => k.includes('/a/')));
+  store.clear();
+  assert.equal(store.get(), null);
+});
+
+test('记住口令：探测后存储才失效时，存取清除都不抛错', async () => {
+  let broken = false;
+  const guard = () => { if (broken) throw new Error('QuotaExceededError'); };
+  const store = await loadRememberStore({ getItem: () => { guard(); return null; }, setItem: guard, removeItem: guard });
+  assert.equal(store.ok, true);
+  broken = true;
+  assert.doesNotThrow(() => store.set('x'));
+  assert.equal(store.get(), null);
+  assert.doesNotThrow(() => store.clear());
+});

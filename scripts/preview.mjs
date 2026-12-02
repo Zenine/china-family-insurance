@@ -5,7 +5,7 @@
 import http from 'node:http';
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from './lib/entry.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -101,4 +101,4 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (isMainModule(import.meta.url)) await main();

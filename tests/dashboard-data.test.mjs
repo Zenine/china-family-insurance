@@ -384,3 +384,31 @@ test('宽限期有文字但认不出天数时给出警告，待补、未识别�
     }, '2026-11-20');
   }
 });
+
+for (const grace of ['次月5日前', '至2027年1月31日', '2027年1月31日止']) {
+  test(`宽限期「${grace}」是日期不是天数：不算止日并给出警告`, async () => {
+    await withPolicy(`- 产品全称：P\n- 宽限期：${grace}\n- 生效日 / 下次交费日：2025-11-19 / 2026-11-19\n`, ALL_ADEQUATE, ({ detail, warnings }) => {
+      assert.equal(detail.todos.some((todo) => todo.kind === '宽限期止'), false);
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /宽限期/);
+    }, '2026-11-20');
+  });
+}
+
+for (const field of ['生效日/下次交费日', '生效日／下次交费日']) {
+  test(`字段名「${field}」与带空格的写法等价`, async () => {
+    await withPolicy(`- 产品全称：P\n- ${field}：2025-12-01 / 2026-12-01\n`, ALL_ADEQUATE, ({ detail }) => {
+      assert.equal(detail.todos.find((todo) => todo.kind === '交费')?.date, '2026-12-01');
+    }, '2026-11-20');
+  });
+}
+
+test('保障到期日写了内容却不是 YYYY-MM-DD 时警告，有意留空与长期类写法不警告', async () => {
+  await withPolicy('- 产品全称：P\n- 保障到期日：2026年12月1日\n', ALL_ADEQUATE, ({ warnings }) => {
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /保障到期日.*2026年12月1日/);
+  }, '2026-11-20');
+  for (const expiry of ['待补', '未识别', '终身', '长期', '']) {
+    await withPolicy(`- 产品全称：P\n- 保障到期日：${expiry}\n`, ALL_ADEQUATE, ({ warnings }) => assert.deepEqual(warnings, [], expiry), '2026-11-20');
+  }
+});

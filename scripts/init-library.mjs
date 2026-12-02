@@ -6,6 +6,7 @@
 import { appendFile, chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMainModule } from './lib/entry.mjs';
 import { SKILL_VERSION } from './lib/version.mjs';
 
 const TEMPLATES = fileURLToPath(new URL('../templates/', import.meta.url));
@@ -131,7 +132,7 @@ async function main() {
   console.log(lines.join('\n'));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main().catch((error) => {
     console.error(`失败: ${error.message}`);
     process.exit(error.message === USAGE ? 2 : 1);

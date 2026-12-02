@@ -901,9 +901,9 @@
         window.localStorage.removeItem(probe);
         return {
           ok: true,
-          get: () => window.localStorage.getItem(key),
-          set: (value) => window.localStorage.setItem(key, value),
-          clear: () => window.localStorage.removeItem(key),
+          get: () => { try { return window.localStorage.getItem(key); } catch (error) { return null; } },
+          set: (value) => { try { window.localStorage.setItem(key, value); } catch (error) { /* 存不下时只是不记住 */ } },
+          clear: () => { try { window.localStorage.removeItem(key); } catch (error) { /* 存储不可用 */ } },
         };
       } catch (error) {
         return { ok: false, get: () => null, set: () => {}, clear: () => {} };

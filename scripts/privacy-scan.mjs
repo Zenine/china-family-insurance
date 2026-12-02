@@ -4,7 +4,7 @@
 
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from './lib/entry.mjs';
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.superpowers']);
 
@@ -72,7 +72,7 @@ async function main() {
   process.exit(total > 0 ? 1 : 0);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   try {
     await main();
   } catch (err) {
