@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// 用法: node scripts/build-dashboard.mjs <库目录> [--out <输出文件>]
+// 用法: node scripts/build-dashboard.mjs <库目录> [--out <输出文件>] [--remember-key <名称>]
 // 生成 <库目录>/site/index.html：明文总览 + 口令加密的明细。
 // --out 改写输出位置：只接受库目录内、以 .html 结尾的相对路径。
+// --remember-key（或环境变量 DASHBOARD_REMEMBER_KEY）：「在本设备记住口令」改用该共享键，
+//   同域各页共用；旧的按路径键读到后迁移。键名只允许字母数字和 :-_.；不设置时仍按页面路径存。
 // 口令来源: DASHBOARD_PASSPHRASE → <库目录>/.private/dashboard-passphrase → 交互输入。
 // DASHBOARD_TODAY=YYYY-MM-DD 固定生成日期与待办基准日，只用于可复现的示例构建；默认取当天。
 
@@ -16,8 +18,10 @@ import { parseDates } from './lib/ledger.mjs';
 const TEMPLATE = fileURLToPath(new URL('../dashboard/index.html', import.meta.url));
 const INJECTION = {
   overview: /^(\s*)const DASHBOARD_OVERVIEW = .*;$/m,
-  encrypted: /^(\s*)const ENCRYPTED_DASHBOARD = .*;$/m
+  encrypted: /^(\s*)const ENCRYPTED_DASHBOARD = .*;$/m,
+  rememberKey: /^(\s*)const REMEMBER_KEY = .*;$/m
 };
+const REMEMBER_KEY_PATTERN = /^[A-Za-z0-9:._-]+$/;
 
 function runGit(cwd, args) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -56,14 +60,22 @@ async function writeAtomic(file, text) {
   }
 }
 
-const USAGE = '用法: node scripts/build-dashboard.mjs <库目录> [--out <输出文件>]';
+const USAGE = '用法: node scripts/build-dashboard.mjs <库目录> [--out <输出文件>] [--remember-key <名称>]';
 
 function parseArgs(args) {
-  const [library, flag, out, ...rest] = args;
-  if (!library || library.startsWith('--') || rest.length) return null;
-  if (flag === undefined) return { library, out: path.join('site', 'index.html') };
-  if (flag !== '--out' || !out || out.startsWith('--')) return null;
-  return { library, out };
+  const [library, ...rest] = args;
+  if (!library || library.startsWith('--')) return null;
+  const parsed = { library, out: path.join('site', 'index.html'), rememberKey: undefined };
+  const seen = new Set();
+  for (let i = 0; i < rest.length; i += 2) {
+    const [flag, value] = [rest[i], rest[i + 1]];
+    if (!['--out', '--remember-key'].includes(flag) || seen.has(flag)) return null;
+    if (value === undefined || value.startsWith('--')) return null;
+    seen.add(flag);
+    if (flag === '--out') parsed.out = value;
+    else parsed.rememberKey = value;
+  }
+  return parsed;
 }
 
 // --out 只接受库目录内的相对路径，防止把页面写到库外。
@@ -86,6 +98,12 @@ async function main() {
   }
   if (!parsed.out.toLowerCase().endsWith('.html')) {
     console.error('失败: --out 必须是 .html 结尾的文件');
+    process.exit(2);
+  }
+
+  const rememberKey = parsed.rememberKey ?? (process.env.DASHBOARD_REMEMBER_KEY || undefined);
+  if (rememberKey !== undefined && !REMEMBER_KEY_PATTERN.test(rememberKey)) {
+    console.error('失败: --remember-key / DASHBOARD_REMEMBER_KEY 只允许字母数字和 :-_.');
     process.exit(2);
   }
 
@@ -113,6 +131,7 @@ async function main() {
   let html = await readFile(TEMPLATE, 'utf8');
   html = inject(html, INJECTION.overview, 'DASHBOARD_OVERVIEW', overview);
   html = inject(html, INJECTION.encrypted, 'ENCRYPTED_DASHBOARD', payload);
+  if (rememberKey) html = inject(html, INJECTION.rememberKey, 'REMEMBER_KEY', rememberKey);
 
   const out = path.resolve(libraryDir, parsed.out);
   await mkdir(path.dirname(out), { recursive: true });

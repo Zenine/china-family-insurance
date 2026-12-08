@@ -1,5 +1,9 @@
 # 更新记录
 
+## v0.2.3 — 2026-12-08
+
+- build-dashboard 新增 `--remember-key`（或 `DASHBOARD_REMEMBER_KEY`）：同域各页共用记住的口令，旧路径键自动迁移。
+
 ## v0.2.2 — 2026-12-02
 
 - 经软链接路径调用 preview、privacy-scan、init-library 时正常执行主流程。

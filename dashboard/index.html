@@ -598,6 +598,7 @@
   <script>
     const DASHBOARD_OVERVIEW = {"generatedAt":"待补","members":[]};
     const ENCRYPTED_DASHBOARD = null;
+    const REMEMBER_KEY = null;
 
     const PENDING = "待补";
     const KINDS = ["寿险", "重疾", "医疗", "意外", "年金"];
@@ -892,25 +893,43 @@
     });
 
     // 「在本设备记住口令」：口令以明文存进本机浏览器存储，只适合本人专用设备。
-    // 存储键带页面路径，同一域名下多份总览页互不覆盖；存储不可用（隐私模式、沙箱）时静默降级。
-    function rememberStore() {
+    // 默认存储键带页面路径，同一域名下多份总览页互不覆盖；构建时传 --remember-key 则改用该共享键，
+    // 同域各页共用一份口令，旧的路径键读到后迁移到共享键。存储不可用（隐私模式、沙箱）时静默降级。
+    function rememberStore(sharedKey) {
       try {
-        const key = "cfi-dashboard-passphrase:" + window.location.pathname;
+        const legacyKey = "cfi-dashboard-passphrase:" + window.location.pathname;
+        const key = sharedKey || legacyKey;
         const probe = key + ":probe";
         window.localStorage.setItem(probe, "1");
         window.localStorage.removeItem(probe);
         return {
           ok: true,
-          get: () => { try { return window.localStorage.getItem(key); } catch (error) { return null; } },
+          get: () => {
+            try {
+              const value = window.localStorage.getItem(key);
+              if (value !== null || key === legacyKey) return value;
+              const legacy = window.localStorage.getItem(legacyKey);
+              if (legacy !== null) {
+                window.localStorage.setItem(key, legacy);
+                window.localStorage.removeItem(legacyKey);
+              }
+              return legacy;
+            } catch (error) { return null; }
+          },
           set: (value) => { try { window.localStorage.setItem(key, value); } catch (error) { /* 存不下时只是不记住 */ } },
-          clear: () => { try { window.localStorage.removeItem(key); } catch (error) { /* 存储不可用 */ } },
+          clear: () => {
+            try {
+              window.localStorage.removeItem(key);
+              if (key !== legacyKey) window.localStorage.removeItem(legacyKey);
+            } catch (error) { /* 存储不可用 */ }
+          },
         };
       } catch (error) {
         return { ok: false, get: () => null, set: () => {}, clear: () => {} };
       }
     }
 
-    const passStore = rememberStore();
+    const passStore = rememberStore(REMEMBER_KEY);
     const forgetButton = document.querySelector("[data-forget]");
     const rememberBox = document.querySelector("[data-remember]");
     if (!passStore.ok && rememberBox) rememberBox.closest("label").hidden = true;

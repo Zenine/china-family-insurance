@@ -403,7 +403,7 @@ test('模板提供「在本设备记住口令」：勾选后存本地、打开�
 
 async function loadRememberStore(localStorage) {
   const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
-  const source = /function rememberStore\(\) \{[\s\S]*?\n    \}\n/.exec(template)[0];
+  const source = /function rememberStore\([^)]*\) \{[\s\S]*?\n    \}\n/.exec(template)[0];
   return new Function('window', `${source}; return rememberStore();`)({ localStorage, location: { pathname: '/a/' } });
 }
 
@@ -426,4 +426,90 @@ test('记住口令：探测后存储才失效时，存取清除都不抛错', as
   assert.doesNotThrow(() => store.set('x'));
   assert.equal(store.get(), null);
   assert.doesNotThrow(() => store.clear());
+});
+
+test('--remember-key 设置共享键：模板常量被替换，记住口令读写共享键', async () => {
+  const { root, library } = await copyFixture();
+  try {
+    const result = runBuild(library, { DASHBOARD_PASSPHRASE: 'test-pass' }, ['--remember-key', 'family-site:passphrase']);
+    assert.equal(result.status, 0, result.stderr);
+    const html = await readFile(path.join(library, 'site', 'index.html'), 'utf8');
+    assert.equal(extractConst(html, 'REMEMBER_KEY'), 'family-site:passphrase');
+    assert.match(html, /rememberStore\(REMEMBER_KEY\)/);
+
+    const viaEnv = runBuild(library, { DASHBOARD_PASSPHRASE: 'test-pass', DASHBOARD_REMEMBER_KEY: 'shared.key_1-x' }, ['--out', 'site/env.html']);
+    assert.equal(viaEnv.status, 0, viaEnv.stderr);
+    assert.equal(extractConst(await readFile(path.join(library, 'site', 'env.html'), 'utf8'), 'REMEMBER_KEY'), 'shared.key_1-x');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('不带 --remember-key 时产物只比带参数版本少替换一行，REMEMBER_KEY 为 null', async () => {
+  const { root, library } = await copyFixture();
+  try {
+    const plain = runBuild(library, { DASHBOARD_PASSPHRASE: 'test-pass', DASHBOARD_TODAY: '2026-01-01' }, ['--out', 'site/plain.html']);
+    assert.equal(plain.status, 0, plain.stderr);
+    const keyed = runBuild(library, { DASHBOARD_PASSPHRASE: 'test-pass', DASHBOARD_TODAY: '2026-01-01' }, ['--out', 'site/keyed.html', '--remember-key', 'family-site:passphrase']);
+    assert.equal(keyed.status, 0, keyed.stderr);
+    const strip = (html) => html.replace(/^\s*const (ENCRYPTED_DASHBOARD|REMEMBER_KEY) = .*;$/gm, '');
+    const plainHtml = await readFile(path.join(library, 'site', 'plain.html'), 'utf8');
+    assert.equal(extractConst(plainHtml, 'REMEMBER_KEY'), null);
+    assert.equal(strip(plainHtml), strip(await readFile(path.join(library, 'site', 'keyed.html'), 'utf8')));
+    const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
+    assert.equal(extractConst(template, 'REMEMBER_KEY'), null);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('--remember-key 键名非法时退出码 2，不写文件', async () => {
+  const { root, library } = await copyFixture();
+  try {
+    for (const env of [{ }, { DASHBOARD_REMEMBER_KEY: 'bad key' }]) {
+      const args = env.DASHBOARD_REMEMBER_KEY ? [] : ['--remember-key', 'bad"key<'];
+      const result = runBuild(library, { DASHBOARD_PASSPHRASE: 'test-pass', ...env }, args);
+      assert.equal(result.status, 2, result.stderr);
+      assert.match(result.stderr, /remember-key/);
+    }
+    assert.equal(existsSync(path.join(library, 'site', 'index.html')), false);
+    const missing = runBuild(library, { DASHBOARD_PASSPHRASE: 'test-pass' }, ['--remember-key']);
+    assert.equal(missing.status, 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+async function loadSharedRememberStore(localStorage, sharedKey) {
+  const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
+  const source = /function rememberStore\([^)]*\) \{[\s\S]*?\n    \}\n/.exec(template)[0];
+  return new Function('window', 'sharedKey', `${source}; return rememberStore(sharedKey);`)({ localStorage, location: { pathname: '/a/' } }, sharedKey);
+}
+
+test('记住口令共享键：先读共享键，没有再读旧路径键并迁移，清除时两键都删', async () => {
+  const map = new Map([['cfi-dashboard-passphrase:/a/', 'old']]);
+  const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+  const store = await loadSharedRememberStore(storage, 'family-site:passphrase');
+  assert.equal(store.get(), 'old');
+  assert.equal(map.get('family-site:passphrase'), 'old');
+  assert.equal(map.has('cfi-dashboard-passphrase:/a/'), false);
+  map.set('family-site:passphrase', 'shared');
+  map.set('cfi-dashboard-passphrase:/a/', 'stale');
+  assert.equal(store.get(), 'shared');
+  store.set('new');
+  assert.equal(map.get('family-site:passphrase'), 'new');
+  store.clear();
+  assert.equal(map.has('family-site:passphrase'), false);
+  assert.equal(map.has('cfi-dashboard-passphrase:/a/'), false);
+});
+
+test('记住口令不设共享键时只用旧路径键，不碰其它键', async () => {
+  const map = new Map([['family-site:passphrase', 'other']]);
+  const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+  const store = await loadSharedRememberStore(storage, null);
+  assert.equal(store.get(), null);
+  store.set('x');
+  assert.equal(map.get('cfi-dashboard-passphrase:/a/'), 'x');
+  store.clear();
+  assert.equal(map.get('family-site:passphrase'), 'other');
 });
