@@ -14,6 +14,7 @@
       --muted: #63707b;
       --line: #d8d5ca;
       --line-strong: #a9a397;
+      --control-line: #768597;
       --green: #2f6f4f;
       --blue: #315f7d;
       --amber: #b17422;
@@ -40,6 +41,17 @@
 
     button, input { font: inherit; }
 
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
     .app {
       width: min(1220px, calc(100% - 28px));
       margin: 0 auto;
@@ -58,8 +70,8 @@
     .eyebrow {
       margin: 0 0 8px;
       color: var(--blue);
-      font: 700 13px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-      text-transform: uppercase;
+      font: 700 13px/1.2 var(--sans);
+      letter-spacing: .08em;
     }
 
     h1 {
@@ -71,10 +83,12 @@
     .header-actions {
       position: relative;
       display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
       justify-content: flex-end;
       justify-self: end;
       width: 100%;
-      max-width: 220px;
     }
 
     .top-unlock { font-family: var(--sans); }
@@ -94,8 +108,8 @@
     .unlock-toggle svg { width: 14px; height: 14px; flex: none; }
     .unlock-toggle:hover { background: var(--blue); border-color: var(--blue); }
     .unlock-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-    .unlock-toggle:disabled { opacity: .6; cursor: default; }
-    .unlock-toggle:disabled:hover { background: var(--ink); border-color: var(--ink); }
+    .unlock-toggle:disabled,
+    .unlock-toggle:disabled:hover { opacity: 1; background: #e7e5dc; border-color: var(--control-line); color: #36414a; cursor: default; }
 
     .unlock-popover {
       position: absolute;
@@ -129,11 +143,13 @@
     .unlock-form input,
     .search {
       width: 100%;
-      border: 1px solid var(--line-strong);
+      min-height: 44px;
+      border: 1px solid var(--control-line);
       border-radius: var(--radius);
       background: var(--panel);
-      padding: 11px 12px;
+      padding: 10px 12px;
       color: var(--ink);
+      font-size: 16px;
       outline: none;
     }
 
@@ -172,16 +188,18 @@
     }
 
     .forget-pass {
-      border: 1px solid var(--line, #d0d7de);
+      border: 1px solid var(--control-line);
       background: transparent;
       color: var(--muted);
       border-radius: 999px;
       padding: 6px 12px;
+      font-family: var(--sans);
       font-size: 13px;
       cursor: pointer;
     }
 
     .forget-pass:hover { color: var(--ink); }
+    .forget-pass[hidden] { display: none; }
 
     .overview-panel,
     .todo-panel {
@@ -203,8 +221,8 @@
 
     .overview-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+      gap: 10px;
     }
 
     .overview-card {
@@ -244,14 +262,25 @@
       font-size: 12px;
       font-weight: 650;
       border: 1px solid transparent;
-      white-space: nowrap;
     }
 
-    .badge b { font-weight: 500; opacity: .8; }
+    .overview-card .badge,
+    .gap-row .badge { white-space: nowrap; }
+
+    td .badge {
+      max-width: 100%;
+      border-radius: 8px;
+      padding: 5px 9px;
+      line-height: 1.45;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .badge b { font-weight: 500; }
     .badge.ok { color: #1f513b; background: rgba(47, 111, 79, .12); border-color: rgba(47, 111, 79, .3); }
-    .badge.warn { color: #7f4e18; background: rgba(177, 116, 34, .14); border-color: rgba(177, 116, 34, .32); }
+    .badge.warn { color: #724512; background: rgba(177, 116, 34, .14); border-color: rgba(177, 116, 34, .32); }
     .badge.bad { color: #893b34; background: rgba(154, 75, 66, .12); border-color: rgba(154, 75, 66, .3); }
-    .badge.muted { color: var(--muted); background: rgba(99, 112, 123, .08); border-color: rgba(99, 112, 123, .25); }
+    .badge.muted { color: #4c5862; background: rgba(99, 112, 123, .08); border-color: rgba(99, 112, 123, .25); }
     .badge.plain { color: var(--ink); background: transparent; border-color: var(--line-strong); font-weight: 500; }
 
     .locked-detail[hidden] { display: none; }
@@ -278,7 +307,7 @@
     }
 
     .filter {
-      border: 1px solid var(--line-strong);
+      border: 1px solid var(--control-line);
       border-radius: 999px;
       background: var(--panel);
       color: var(--ink);
@@ -296,8 +325,8 @@
 
     .layout {
       display: grid;
-      grid-template-columns: 260px minmax(0, 1fr);
-      gap: 16px;
+      grid-template-columns: 210px minmax(0, 1fr);
+      gap: 14px;
       align-items: start;
     }
 
@@ -383,17 +412,25 @@
       justify-content: flex-end;
     }
 
-    .table-wrap { overflow-x: auto; }
+    /* 横向溢出时左右边缘出现渐隐阴影，提示还有列可滑。 */
+    .table-wrap {
+      overflow-x: auto;
+      background:
+        linear-gradient(90deg, #fffdf8 30%, rgba(255, 253, 248, 0)) left center / 40px 100% no-repeat local,
+        linear-gradient(270deg, #fffdf8 30%, rgba(255, 253, 248, 0)) right center / 40px 100% no-repeat local,
+        radial-gradient(farthest-side at 0 50%, rgba(31, 42, 50, .2), rgba(31, 42, 50, 0)) left center / 16px 100% no-repeat scroll,
+        radial-gradient(farthest-side at 100% 50%, rgba(31, 42, 50, .2), rgba(31, 42, 50, 0)) right center / 16px 100% no-repeat scroll;
+    }
 
     table {
       width: 100%;
       border-collapse: collapse;
       font-family: var(--sans);
-      font-size: 13px;
+      font-size: 12.5px;
     }
 
     th, td {
-      padding: 11px 12px;
+      padding: 10px 9px;
       border-bottom: 1px solid var(--line);
       vertical-align: top;
       text-align: left;
@@ -408,10 +445,12 @@
     }
 
     td { overflow-wrap: break-word; }
-    td:first-child { min-width: 180px; font-weight: 700; }
+    td:first-child { min-width: 165px; max-width: 220px; font-weight: 700; }
+    td:nth-child(2) { max-width: 220px; }
+    .member-section td:nth-child(2) { min-width: 140px; }
     tbody tr:hover { background: rgba(49, 95, 125, .05); }
-    td.amount { min-width: 56px; }
-    td.premium { min-width: 72px; }
+    td.amount { min-width: 96px; max-width: 180px; }
+    td.premium { min-width: 86px; }
     td.advice { min-width: 160px; }
 
     tr.policy-main td { border-bottom: none; padding-bottom: 4px; }
@@ -499,13 +538,21 @@
         overflow-x: auto;
         padding-bottom: 6px;
       }
+      /* 右缘渐隐提示成员栏可横向滑动；右侧留白让最后一位能滑出渐隐区。 */
+      .member-list {
+        padding-right: 24px;
+        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+        mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+      }
       .member-button { flex: 0 0 auto; width: auto; }
       .member-button small { display: none; }
     }
 
     @media (max-width: 720px) {
-      .table-wrap { overflow: visible; }
+      .table-wrap { overflow: visible; background: none; }
       table, tbody, tr, td { display: block; }
+      td:first-child, td:nth-child(2), td.amount { max-width: none; }
+      .member-section td:nth-child(2) { min-width: 0; }
       thead {
         position: absolute;
         width: 1px;
@@ -526,6 +573,22 @@
         font-weight: 700;
       }
       td:first-child { min-width: 0; }
+      .todo-panel tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px 10px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .todo-panel tbody tr:last-child { border-bottom: 0; }
+      .todo-panel tbody td { padding: 0; }
+      .todo-panel tbody td:last-child { grid-column: 1 / -1; }
+      tr.policy-extra { padding: 4px 0 12px; margin-bottom: 4px; border-bottom: 2px solid var(--line-strong); }
+      tr.policy-extra:last-child { margin-bottom: 0; border-bottom: 0; }
+      .filter,
+      .unlock-toggle,
+      .forget-pass { min-height: 44px; padding: 8px 14px; display: inline-flex; align-items: center; }
+      .policy-extra summary { display: list-item; min-height: 44px; padding: 8px 0; line-height: 28px; }
     }
 
     @media (max-width: 560px) {
@@ -539,14 +602,14 @@
   <main class="app">
     <header>
       <div>
-        <p class="eyebrow">Family Insurance / Overview</p>
+        <p class="eyebrow">家庭保障档案</p>
         <h1>家庭保险总览</h1>
       </div>
       <div class="header-actions">
         <section class="top-unlock">
           <button class="unlock-toggle" type="button" aria-expanded="false" aria-controls="unlock-panel" data-unlock-toggle><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>查看明细</button>
           <div class="unlock-popover" id="unlock-panel" data-unlock-panel hidden>
-            <p class="unlock-hint">输入家庭口令，在本机浏览器内解密保单明细。</p>
+            <p class="unlock-hint">输入家庭口令解锁明细（仅在当前设备本地解密）。</p>
             <form class="unlock-form" data-unlock-form>
               <input type="password" autocomplete="current-password" aria-label="家庭口令" placeholder="家庭口令" data-password>
               <button type="submit">解锁</button>
@@ -555,23 +618,23 @@
             <p class="unlock-message" data-unlock-message></p>
           </div>
         </section>
-        <button class="forget-pass" type="button" data-forget hidden>忘记本设备口令</button>
+        <button class="forget-pass" type="button" data-forget hidden>清除已存口令</button>
       </div>
     </header>
 
     <section class="overview-panel" data-overview>
       <h2>保障档位</h2>
       <div class="overview-grid" data-overview-grid></div>
-      <p class="legend">档位：充分 / 一般 / 不足 / 缺资料 / 不适用；解锁后可看各档位的原因与保单明细。</p>
+      <p class="legend" data-legend>档位：充分 / 一般 / 不足 / 缺资料 / 不适用；解锁后可看各档位的原因与保单明细。</p>
     </section>
 
     <section class="locked-detail" data-locked-detail hidden>
-      <section class="todo-panel" data-todos aria-label="近 60 天待办">
-        <h2>近 60 天待办</h2>
+      <section class="todo-panel" data-todos aria-label="未来 60 天待办">
+        <h2>未来 60 天待办</h2>
         <div data-todo-body></div>
       </section>
       <section class="toolbar" aria-label="筛选保单">
-        <input class="search" type="search" placeholder="搜索成员、保单、公司、备注" aria-label="搜索保单" data-search>
+        <input class="search" type="search" placeholder="搜索成员、保单、公司、保单号或建议" aria-label="搜索保单" data-search>
         <div class="filters">
           <button class="filter active" type="button" data-type="all">全部</button>
           <button class="filter" type="button" data-type="寿险">寿险</button>
@@ -590,7 +653,6 @@
     </section>
 
     <footer class="site-footer">
-      <p>明细经家庭口令加密，只在本机浏览器内解密。</p>
       <p>生成日期：<span data-generated-at>待补</span></p>
     </footer>
   </main>
@@ -614,6 +676,18 @@
 
     function tierClass(tier) {
       return TIER_CLASS[show(tier)] || "muted";
+    }
+
+    // 明文总览只用这五档（间接披露健康状况的档位按「不足」显示）；解锁后图例从配色表列全部档位。
+    const OVERVIEW_TIERS = ["充分", "一般", "不足", "缺资料", "不适用"];
+
+    function tierLegend(unlocked) {
+      if (unlocked) return `档位：${Object.keys(TIER_CLASS).join(" / ")}`;
+      return `档位：${OVERVIEW_TIERS.join(" / ")}；解锁后可看各档位的原因与保单明细。`;
+    }
+
+    function renderLegend(unlocked) {
+      document.querySelector("[data-legend]").textContent = tierLegend(unlocked);
     }
 
     let MEMBERS = [];
@@ -676,7 +750,7 @@
       const nav = document.querySelector("[data-member-list]");
       const total = MEMBERS.reduce((sum, member) => sum + list(member.policies).length, 0);
       const items = [
-        { id: "all", name: "全部成员", role: "查看所有保单", count: total },
+        { id: "all", name: "全部成员", role: "全家合计", count: total },
         ...MEMBERS.map((member) => ({ id: member.id, name: member.name, role: member.role, count: list(member.policies).length }))
       ];
       nav.innerHTML = items.map((item) => `
@@ -708,19 +782,19 @@
       return `<div class="policy-resources">${html || `<span class="member-note">联系方式：${PENDING}</span>`}</div>`;
     }
 
-    // 到期、宽限期与理赔字段折叠在保单行下方，表格不加列。
+    // 到期、理赔与身故保额字段折叠在保单行下方，表格不加列。
     const CLAIM_FIELDS = [
       ["保障到期日", "expiry"],
       ["宽限期", "grace"],
       ["报案时限", "claimDeadline"],
-      ["理赔材料（摘要）", "claimDocs"],
+      ["理赔材料", "claimDocs"],
       ["理赔渠道", "claimChannel"],
       ["身故保额", "deathBenefit"]
     ];
 
     function renderPolicyClaim(policy) {
       const items = CLAIM_FIELDS.map(([label, key]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(policy[key])}</dd></div>`).join("");
-      return `<details><summary>到期、宽限期与理赔</summary><dl class="claim-list">${items}</dl></details>`;
+      return `<details><summary>到期、理赔与身故保额</summary><dl class="claim-list">${items}</dl></details>`;
     }
 
     function renderPolicies(member) {
@@ -784,11 +858,11 @@
     function renderTodos() {
       const body = document.querySelector("[data-todo-body]");
       if (TODOS.length === 0) {
-        body.innerHTML = '<div class="empty">近 60 天没有交费、到期或宽限期止的日期。</div>';
+        body.innerHTML = '<div class="empty">未来 60 天内没有需要交费、续保或到期处理的保单。</div>';
         return;
       }
       const hint = TODOS.some((todo) => todo.overdue)
-        ? '<p class="legend">标「逾期」的日期已过：交费、续保或停保后把台账里的日期改成最新情况。</p>'
+        ? '<p class="legend">「逾期」项已过原定日期，办理交费、续保或停保后请及时更新台账日期。</p>'
         : "";
       body.innerHTML = `
         <div class="table-wrap">
@@ -960,12 +1034,13 @@
         if (remember) passStore.set(password);
         if (forgetButton) forgetButton.hidden = !passStore.get();
         wireDetailControls();
+        renderLegend(true);
         renderTodos();
         render();
         return true;
       } catch (error) {
         message.classList.add("error");
-        message.textContent = "口令不对，请重试";
+        message.textContent = "口令不对，请重试。";
         return false;
       }
     }

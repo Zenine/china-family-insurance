@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decryptPayload } from '../scripts/lib/crypto.mjs';
 import { buildDashboardData } from '../scripts/lib/dashboard-data.mjs';
-import { assertPagePrivate, assertTemplateTermOnce, detailSecrets, extractConst, plaintextLayer } from './helpers/page-privacy.mjs';
+import { assertPagePrivate, assertTemplateTermOnce, detailSecrets, extractConst, plaintextLayer, visibleText } from './helpers/page-privacy.mjs';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/mini-library', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../scripts/build-dashboard.mjs', import.meta.url));
@@ -220,7 +220,7 @@ test('v0.1 台账（无新字段）构建成功，新字段为待补', async () 
   }
 });
 
-test('近 60 天待办只在加密明细里：总览与明文层不含待办日期', async () => {
+test('未来 60 天待办只在加密明细里：总览与明文层不含待办日期', async () => {
   const { root, library } = await copyFixture();
   try {
     const policy = path.join(library, 'policies', 'spouse', 'accident-d.md');
@@ -254,13 +254,14 @@ test('近 60 天待办只在加密明细里：总览与明文层不含待办日�
   }
 });
 
-test('模板在成员明细上方渲染近 60 天待办，逾期行带标记', async () => {
+test('模板在成员明细上方渲染未来 60 天待办，逾期行带标记', async () => {
   const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
   const locked = template.indexOf('data-locked-detail');
   const todos = template.indexOf('data-todos');
   const layout = template.indexOf('class="layout"');
   assert.ok(locked !== -1 && locked < todos && todos < layout, '待办区应在加密明细内、成员明细之上');
-  assert.ok(template.includes('近 60 天待办'));
+  assert.ok(template.includes('<h2>未来 60 天待办</h2>'));
+  assert.equal(template.includes('近 60 天'), false, '「近 60 天」指过去，待办列的是未来日期');
   assert.ok(template.includes('todo.overdue'));
   assert.ok(template.includes('逾期'));
 });
@@ -378,9 +379,11 @@ test('明细表每份保单有可折叠的到期与理赔行，字段全部转�
   };
   const html = renderPolicies({ name: '本人', policies: [policy] });
   assert.equal((html.match(/<details/g) ?? []).length, 1);
-  for (const label of ['保障到期日', '宽限期', '报案时限', '理赔材料（摘要）', '理赔渠道', '身故保额']) {
-    assert.ok(html.includes(label), `缺少 ${label}`);
+  for (const label of ['保障到期日', '宽限期', '报案时限', '理赔材料', '理赔渠道', '身故保额']) {
+    assert.ok(html.includes(`<dt>${label}</dt>`), `缺少 ${label}`);
   }
+  assert.ok(html.includes('<summary>到期、理赔与身故保额</summary>'));
+  assert.equal(html.includes('（摘要）'), false);
   for (const value of ['2026-12-31', '60 天', '10 日内', '官方 App', '0 万元']) assert.ok(html.includes(value), `缺少 ${value}`);
   assert.ok(html.includes('发票&lt;img src=x onerror=alert(1)&gt;'));
   assert.equal(html.includes('<img'), false);
@@ -393,6 +396,8 @@ test('模板提供「在本设备记住口令」：勾选后存本地、打开�
   assert.match(template, /data-remember/);
   assert.match(template, /在本设备记住口令/);
   assert.match(template, /data-forget/);
+  assert.match(template, /data-forget hidden>清除已存口令</);
+  assert.equal(template.includes('忘记本设备口令'), false);
   assert.match(template, /function rememberStore\(/);
   // 所有本地存储读写都经过带 try/catch 的封装，沙箱或隐私模式下不抛错
   const direct = template.match(/(?<!window\.)localStorage\./g) || [];
@@ -512,4 +517,70 @@ test('记住口令不设共享键时只用旧路径键，不碰其它键', async
   assert.equal(map.get('cfi-dashboard-passphrase:/a/'), 'x');
   store.clear();
   assert.equal(map.get('family-site:passphrase'), 'other');
+});
+
+test('空字段仍显示「待补」：折叠理赔行不改空值口径', async () => {
+  const { renderPolicies } = await loadTemplateFunctions();
+  const html = renderPolicies({ name: '本人', policies: [{ name: '示例医疗 A', contacts: [], links: [], documents: [] }] });
+  assert.ok(html.includes('<dt>身故保额</dt><dd>待补</dd>'));
+});
+
+test('档位图例：锁定时不出现核保受限并提示解锁，解锁后列全六档且隐藏「解锁后可看」', async () => {
+  const { tierLegend } = await loadTemplateFunctions();
+  const locked = tierLegend(false);
+  assert.equal(locked.includes('核保受限'), false);
+  assert.ok(locked.includes('解锁后可看'));
+  const unlocked = tierLegend(true);
+  assert.ok(unlocked.includes('档位：充分 / 一般 / 核保受限 / 不足 / 缺资料 / 不适用'));
+  assert.equal(unlocked.includes('解锁后可看'), false);
+  const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
+  const tryUnlock = /async function tryUnlock[\s\S]*?\n    \}\n/.exec(template)[0];
+  assert.match(tryUnlock, /renderLegend\(true\)/);
+  // 静态页面（无脚本时）的图例与锁定态一致
+  assert.ok(visibleText(template).includes(visibleText(locked).trim()));
+});
+
+test('模板文案：眉标、成员列表、搜索提示、解锁提示、页脚与报错句', async () => {
+  const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
+  for (const text of [
+    '<p class="eyebrow">家庭保障档案</p>',
+    'role: "全家合计"',
+    'placeholder="搜索成员、保单、公司、保单号或建议"',
+    '输入家庭口令解锁明细（仅在当前设备本地解密）。',
+    '未来 60 天内没有需要交费、续保或到期处理的保单。',
+    '「逾期」项已过原定日期，办理交费、续保或停保后请及时更新台账日期。',
+    '"口令不对，请重试。"',
+    '"正在解锁…"'
+  ]) assert.ok(template.includes(text), `缺少 ${text}`);
+  for (const text of ['Family Insurance', '查看所有保单', '本机浏览器内解密', '宽限期止的日期']) {
+    assert.equal(template.includes(text), false, `仍含 ${text}`);
+  }
+  const footer = /<footer[\s\S]*?<\/footer>/.exec(template)[0];
+  assert.equal(footer.includes('解密'), false, '页脚不重复解密说明');
+  assert.ok(footer.includes('生成日期'));
+});
+
+test('模板样式：表格内档位标签可换行，总览与头部短标签不换行', async () => {
+  const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
+  const css = /<style>([\s\S]*?)<\/style>/.exec(template)[1];
+  const base = /\n    \.badge \{[^}]*\}/.exec(css)[0];
+  assert.equal(base.includes('nowrap'), false, '基础 .badge 不再全局禁止换行');
+  assert.match(css, /td \.badge \{[^}]*white-space: normal;/);
+  assert.match(css, /\.overview-card \.badge,\s*\.gap-row \.badge \{[^}]*white-space: nowrap;/);
+  assert.equal(/\.badge b \{[^}]*opacity/.test(css), false, '档位标签内文字不降透明度');
+});
+
+test('模板无障碍：全局焦点框、减弱动效、输入框 16px、手机触控 44px', async () => {
+  const template = await readFile(fileURLToPath(new URL('../dashboard/index.html', import.meta.url)), 'utf8');
+  const css = /<style>([\s\S]*?)<\/style>/.exec(template)[1];
+  assert.match(css, /\n    :focus-visible \{[^}]*outline: 2px solid var\(--blue\);/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  const inputRule = /\.unlock-form input,\s*\.search \{[^}]*\}/.exec(css)[0];
+  assert.match(inputRule, /font-size: 16px;/);
+  assert.match(inputRule, /min-height: 44px;/);
+  assert.match(css, /\.policy-extra summary \{[^}]*min-height: 44px;/);
+  // 手机端给按钮设了 display，hidden 属性必须仍能隐藏「清除已存口令」
+  assert.match(css, /\.forget-pass\[hidden\] \{ display: none; \}/);
+  assert.equal(/\.unlock-toggle:disabled \{[^}]*opacity: \.6/.test(css), false);
+  assert.equal(/<link\b|<script\s+src=|@import|url\(\s*["']?https?:/i.test(template), false, '不引入外部依赖');
 });

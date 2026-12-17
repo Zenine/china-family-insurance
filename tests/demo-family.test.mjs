@@ -15,7 +15,7 @@ const DEMO = path.join(REPO, 'examples', 'demo-family');
 const BUILD = path.join(REPO, 'scripts', 'build-dashboard.mjs');
 const SCAN = path.join(REPO, 'scripts', 'privacy-scan.mjs');
 const PASSPHRASE = 'demo-2026';
-// 示例页用固定日期构建，「近 60 天待办」不随运行日期变化。
+// 示例页用固定日期构建，「未来 60 天待办」不随运行日期变化。
 const TODAY = '2026-11-20';
 const CLAIM_KEYS = ['expiry', 'grace', 'claimDeadline', 'claimDocs', 'claimChannel', 'deathBenefit'];
 
@@ -70,7 +70,7 @@ test('示例家庭：已提交的 site/index.html 与台账一致，演示口令
   assertPagePrivate(html, detailSecrets(detail));
 });
 
-test('示例家庭：近 60 天待办含交费、到期与逾期，日期只在加密明细里', async () => {
+test('示例家庭：未来 60 天待办含交费、到期与逾期，日期只在加密明细里', async () => {
   const html = await readFile(path.join(DEMO, 'site', 'index.html'), 'utf8');
   const detail = JSON.parse(await decryptPayload(extractConst(html, 'ENCRYPTED_DASHBOARD'), PASSPHRASE));
   const kinds = new Set(detail.todos.map((todo) => todo.kind));
